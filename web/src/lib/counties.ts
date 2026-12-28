@@ -14,6 +14,7 @@ export interface CountyProperties {
   GEOID: string;
   NAME: string;
   STATEFP: string;
+  LSAD: string;
 }
 
 export type County = Feature<Polygon | MultiPolygon, CountyProperties>;
@@ -39,6 +40,8 @@ const CONUS_STATES: Record<string, string> = {
   '54': 'WV', '55': 'WI', '56': 'WY',
 };
 
+const INDEPENDENT_CITY_LSAD = "25";
+
 /** Load the CONUS counties. */
 export async function loadCounties(): Promise<County[]> {
   const response = await fetch(countiesUrl);
@@ -56,7 +59,8 @@ export function isInConus(county: County): boolean {
 }
 
 export function countyName({ properties }: County): string {
-  return `${properties.NAME}, ${CONUS_STATES[properties.STATEFP]}`;
+  const suffix = properties.LSAD === INDEPENDENT_CITY_LSAD ? " (city)" : "";
+  return `${properties.NAME}${suffix}, ${CONUS_STATES[properties.STATEFP]}`;
 }
 
 export function indexCounties(counties: County[]): IndexedCounty[] {

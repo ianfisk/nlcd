@@ -62,7 +62,7 @@ describe("countiesAlong", () => {
       countiesAlong(index, WEST_OF_MANASSAS, EAST_OF_MANASSAS)
     );
 
-    expect(found).toContain("Manassas, VA");
+    expect(found).toContain("Manassas (city), VA");
     expect(found).toContain("Prince William, VA");
   });
 
@@ -118,6 +118,12 @@ describe("countyName", () => {
     for (const name of found) {
       expect(name).toMatch(/, [A-Z]{2}$/);
     }
+  });
+
+  it("gives every CONUS county and independent city a unique name", () => {
+    const found = counties.map(countyName);
+
+    expect(new Set(found).size).toBe(found.length);
   });
 });
 
