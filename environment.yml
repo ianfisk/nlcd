@@ -1,16 +1,18 @@
+# Conda environment for the NLCD query engine, its API server, and the tests.
+#
 #   Create it:    conda env create -f environment.yml
 #   Activate it:  conda activate nlcd
 #   Update it:    conda env update -f environment.yml --prune
 #   Remove it:    conda env remove -n nlcd
 #
-# This single file replaces the per-module environment files that used to live
-# in 04_attention/, 06_cnn/ and 05_llm/.  It is their union, plus what the 01_linear/, 02_mlp/
-# and 03_recurrent/ modules import; every package below is imported by at least
-# one notebook, with the one exception noted against `pandas`.
+# Then install this repo's packages into it:
+#
+#   pip install --no-deps -e .
 #
 # Everything comes from a single channel (conda-forge) on purpose: mixing pip
 # into a conda environment is the usual way to get a broken solver, so install
 # with conda first and reach for `pip` only for things conda-forge lacks.
+# `--no-deps` above keeps pip from touching anything conda manages.
 
 name: 'nlcd'
 
@@ -21,7 +23,19 @@ channels:
 dependencies:
   - python>=3.10      # a lower bound, not a pin: updating an existing
                       # environment should not force an interpreter upgrade
+  - pip
+  - numpy
   - pandas
   - pyfunctional
   - rasterio>=1.5.0
   - geopandas>=1.2
+  - shapely
+  - affine
+  - pyogrio           # geopandas' file reader; the CLI catches its errors
+  # API server
+  - fastapi
+  - uvicorn
+  - pydantic
+  # Tests
+  - pytest
+  - httpx2            # used by FastAPI's TestClient

@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nlcd-stats"
+version = "0.1.0"
+description = "Land-cover statistics from the Annual NLCD for any geographic extent"
+readme = "README.md"
+requires-python = ">=3.10"
+# Installed by conda from environment.yml; listed here so the metadata is accurate.
+dependencies = [
+  "numpy",
+  "pandas",
+  "rasterio>=1.5.0",
+  "geopandas>=1.2",
+  "shapely",
+  "affine",
+  "pyogrio",
+  "fastapi",
+  "uvicorn",
+  "pydantic",
+]
+
+[project.scripts]
+nlcd-stats = "nlcd_stats.cli:main"
+nlcd-server = "nlcd_server.app:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

@@ -1,2 +1,15 @@
 .DS_Store
-data/
+
+# Data is downloaded separately (see README), except the small county file,
+# which the web app bundles at build time.
+data/*
+!data/usa_counties_sm.geojson
+
+# Python
+__pycache__/
+*.egg-info/
+.pytest_cache/
+
+# Web app
+node_modules/
+web/dist/
