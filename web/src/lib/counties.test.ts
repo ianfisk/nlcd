@@ -4,18 +4,19 @@ import {
   countiesAlong,
   countyName,
   indexCounties,
-  isInNlcd,
+  isInConus,
   toExtent,
   type County,
 } from "./counties";
 
-const counties: County[] = JSON.parse(
+const allCounties: County[] = JSON.parse(
   readFileSync(
     new URL("../../../data/usa_counties_sm.geojson", import.meta.url),
     "utf8"
   )
 ).features;
-const index = indexCounties(counties.filter(isInNlcd));
+const counties = allCounties.filter(isInConus);
+const index = indexCounties(counties);
 const names = (found: County[]) => found.map(countyName).sort();
 
 // Places to test, as [longitude, latitude].
@@ -30,10 +31,12 @@ const ELSEWHERE_IN_ATLANTIC = [-61, 31];
 const LARIMER_GEOID = "08069";
 const WELD_GEOID = "08123";
 
-// Counties in the file that NLCD does not cover.
-const ALASKA_COUNTIES = 29;
-const HAWAII_COUNTIES = 5;
-const PUERTO_RICO_COUNTIES = 78;
+// FIPS codes of the places in the county file that are outside CONUS.
+const ALASKA = "02";
+const HAWAII = "15";
+const PUERTO_RICO = "72";
+
+const CONUS_STATES_AND_DC = 49;
 
 describe("countiesAlong", () => {
   it("finds the single county under a point", () => {
@@ -91,16 +94,20 @@ describe("countiesAlong", () => {
   });
 });
 
-describe("isInNlcd", () => {
-  it("excludes only Alaska, Hawaii and Puerto Rico", () => {
-    const outside = counties.filter((county) => !isInNlcd(county));
+describe("isInConus", () => {
+  const states = (found: County[]) =>
+    new Set(found.map((county) => county.properties.STATEFP));
 
-    expect(outside).toHaveLength(
-      ALASKA_COUNTIES + HAWAII_COUNTIES + PUERTO_RICO_COUNTIES
-    );
-    expect(
-      new Set(outside.map((county) => countyName(county).slice(-2)))
-    ).toEqual(new Set(["AK", "HI", "PR"]));
+  it("excludes only Alaska, Hawaii and Puerto Rico", () => {
+    const outside = allCounties.filter((county) => !isInConus(county));
+
+    expect(states(outside)).toEqual(new Set([ALASKA, HAWAII, PUERTO_RICO]));
+  });
+
+  it("keeps the 48 states and DC", () => {
+    const inside = allCounties.filter(isInConus);
+
+    expect(states(inside).size).toBe(CONUS_STATES_AND_DC);
   });
 });
 

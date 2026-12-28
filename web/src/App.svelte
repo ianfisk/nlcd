@@ -87,7 +87,6 @@
   </ul>
 
   <CountyMap {counties} {selected} ontoggle={toggle} onpaint={paint} />
-  <p class="note">Alaska, Hawaii and Puerto Rico are grey because this dataset does not cover them.</p>
 
   <div class="bar">
     <span class="count" role="status">

@@ -7,7 +7,6 @@
     countiesAlong,
     countyName,
     indexCounties,
-    isInNlcd,
     type County,
     type CountyProperties,
   } from './counties';
@@ -26,9 +25,8 @@
   const ACCENT: Color = [59, 130, 246];
   const HIGHLIGHT: Color = [254, 240, 138];
   const HOVER: Color = [59, 130, 246, 40];
-  const DISABLED: Color = [243, 244, 246];
 
-  const LOWER_48: [[number, number], [number, number]] = [
+  const CONUS_BOUNDS: [[number, number], [number, number]] = [
     [-124.8, 24.4],
     [-66.9, 49.4],
   ];
@@ -42,14 +40,12 @@
   let brush: Position | null = null;
   let painting = false;
 
-  const selectable = $derived(counties.filter(isInNlcd));
-  const outside = $derived(counties.filter((county) => !isInNlcd(county)));
-  const index = $derived(indexCounties(selectable));
+  const index = $derived(indexCounties(counties));
 
   onMount(() => {
     const { clientWidth: width, clientHeight: height } = container;
     const { longitude, latitude, zoom } = new WebMercatorViewport({ width, height }).fitBounds(
-      LOWER_48,
+      CONUS_BOUNDS,
       { padding: 16 },
     );
     const instance = new Deck({
@@ -105,16 +101,8 @@
     deck?.setProps({
       layers: [
         new GeoJsonLayer<CountyProperties>({
-          id: 'outside-nlcd',
-          data: outside,
-          getFillColor: DISABLED,
-          getLineColor: LINE,
-          lineWidthUnits: 'pixels',
-          getLineWidth: 0.5,
-        }),
-        new GeoJsonLayer<CountyProperties>({
           id: 'counties',
-          data: selectable,
+          data: counties,
           getFillColor: WHITE,
           getLineColor: LINE,
           lineWidthUnits: 'pixels',
@@ -124,7 +112,7 @@
         // its neighbors.
         new GeoJsonLayer<CountyProperties>({
           id: 'selected',
-          data: selectable.filter((county) => selected.has(county.properties.GEOID)),
+          data: counties.filter((county) => selected.has(county.properties.GEOID)),
           getFillColor: HIGHLIGHT,
           getLineColor: ACCENT,
           lineWidthUnits: 'pixels',
