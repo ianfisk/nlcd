@@ -2,7 +2,9 @@
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+import math
 from pathlib import Path
+import threading
 
 import geopandas as gpd
 import numpy as np
@@ -36,6 +38,8 @@ WINDOW_SIZE = 4096
 MAX_EDGE_DEGREES = 0.01
 M2_PER_KM2 = 1e6
 
+_PROJ_NETWORK_LOCK = threading.Lock()
+
 
 def get_nlcd_stats(
     query_extent: gpd.GeoDataFrame,
@@ -49,10 +53,16 @@ def get_nlcd_stats(
     an area-of-interest. The return result then records the land-cover makeup of
     the given set of counties.
 
+    Edge segmentization before reprojection only runs when `query_extent` uses a
+    geographic (degree-based) CRS; projected extents are reprojected without
+    densifying long straight edges.
+
     Args:
         query_extent: Polygons in any coordinate system, for example
             `geopandas.read_file("extent.geojson")`.
-        raster_path: The NLCD land-cover GeoTIFF.
+        raster_path: The NLCD land-cover GeoTIFF. Must store `uint8` class codes
+            (0–255) in a projected CRS with meter units (equal-area for accurate
+            `total_km2`).
 
     Returns:
         One row per class present, indexed by its numeric `code`, with columns
@@ -61,7 +71,9 @@ def get_nlcd_stats(
 
     Raises:
         ValueError: The extent is empty, has no coordinate system, contains
-            something other than polygons, or does not overlap the raster.
+            something other than polygons, or does not overlap the raster; or
+            the raster is not `uint8`, lacks a projected CRS in meters, or
+            contains codes outside `LandCover`.
         FileNotFoundError: The raster is missing.
     """
     return _get_class_stats(query_extent, raster_path, LandCover)
@@ -73,9 +85,11 @@ def get_lanid_stats(
 ) -> pd.DataFrame:
     """Measure how much irrigated and non-irrigated land lies inside `query_extent`.
 
-    Works like `get_nlcd_stats`, on the LANID irrigation maps. LANID covers the
-    lower 48 states but does not mark where they end: water, Canada and Mexico
-    are all recorded as "Not irrigated".
+    Works like `get_nlcd_stats`, on the LANID irrigation maps (requiring the
+    same `uint8` class values and projected meter-unit CRS, and applying edge
+    segmentization only to geographic extents). LANID covers the lower 48 states
+    but does not mark where they end: water, Canada and Mexico are all recorded
+    as "Not irrigated".
 
     Args:
         query_extent: Polygons in any coordinate system.
@@ -91,10 +105,31 @@ def get_lanid_stats(
     return _get_class_stats(query_extent, raster_path, Irrigation)
 
 
+def _validate_raster(raster: rasterio.DatasetReader, raster_path: Path) -> None:
+    """Validate assumptions required by the class-counting and area logic."""
+    dtype = raster.dtypes[CLASS_BAND - 1]
+    if dtype != "uint8":
+        raise ValueError(
+            f"{raster_path.name} must have uint8 class values, but has {dtype}."
+        )
+    if raster.crs is None:
+        raise ValueError(f"{raster_path.name} has no coordinate system.")
+    if not raster.crs.is_projected or not math.isclose(
+        raster.crs.linear_units_factor[1], 1.0
+    ):
+        raise ValueError(
+            f"{raster_path.name} must use a projected coordinate system in meters, "
+            f"not {raster.crs}."
+        )
+
+
 def _get_class_stats(
     query_extent: gpd.GeoDataFrame, raster_path: str | Path, classes: type[ClassCode]
 ) -> pd.DataFrame:
-    """Measure how much of each of the raster's `classes` lies inside `query_extent`."""
+    """Measure how much of each of the raster's `classes` lies inside `query_extent`.
+
+    Expects `uint8` class codes (0–255) and a projected CRS with meter units.
+    """
     raster_path = Path(raster_path)
     if not raster_path.is_file():
         raise FileNotFoundError(
@@ -102,6 +137,7 @@ def _get_class_stats(
         )
 
     with rasterio.open(raster_path) as raster:
+        _validate_raster(raster, raster_path)
         polygons = _to_crs(query_extent, raster.crs)
 
         class_counts = np.zeros(256, dtype=np.int64)  # one slot per possible uint8 class code
@@ -118,7 +154,12 @@ def _get_class_stats(
                     raster.read(CLASS_BAND, window=window)[inside_mask],
                     minlength=256)
 
-        if raster.nodata is not None:
+        if (
+            raster.nodata is not None
+            and math.isfinite(raster.nodata)
+            and float(raster.nodata).is_integer()
+            and 0 <= raster.nodata <= 255
+        ):
             class_counts[int(raster.nodata)] = 0
 
         pixel_km2 = abs(raster.transform.determinant) / M2_PER_KM2
@@ -145,7 +186,11 @@ def _get_class_stats(
 
 
 def _to_crs(extent: gpd.GeoDataFrame, crs: rasterio.crs.CRS) -> gpd.GeoSeries:
-    """Validate the extent and return its polygons in the new coordinate system."""
+    """Validate the extent and return its polygons in the new coordinate system.
+
+    Only geographic (degree-based) extents are segmentized before reprojection;
+    projected extents with long straight edges are reprojected vertex-by-vertex.
+    """
     geometry = extent.geometry
     geometry = geometry[~geometry.is_empty].dropna()
     if geometry.empty:
@@ -179,12 +224,14 @@ def _proj_network_off() -> Iterator[None]:
     The corrections are 1-2 m, too small to matter for 30 m pixels, so just skip it in
     this project.
     """
-    was_enabled = pyproj.network.is_network_enabled()
-    pyproj.network.set_network_enabled(False)
-    try:
-        yield
-    finally:
-        pyproj.network.set_network_enabled(was_enabled)
+    # Guard pyproj.network toggle in case a caller enables PROJ's global context.
+    with _PROJ_NETWORK_LOCK:
+        was_enabled = pyproj.network.is_network_enabled()
+        pyproj.network.set_network_enabled(False)
+        try:
+            yield
+        finally:
+            pyproj.network.set_network_enabled(was_enabled)
 
 
 def _windows(

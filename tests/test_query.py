@@ -3,6 +3,7 @@ import numpy as np
 import pyproj
 import pytest
 import rasterio
+from affine import Affine
 from conftest import (
     CODES,
     LANID_CODES,
@@ -216,3 +217,67 @@ def test_rejects_the_raster_of_another_dataset(raster_path, lanid_raster_path):
         get_nlcd_stats(query_extent, lanid_raster_path)
     with pytest.raises(ValueError, match="not Irrigation classes"):
         get_lanid_stats(query_extent, raster_path)
+
+
+def test_rejects_non_uint8_raster(tmp_path):
+    bad_raster = tmp_path / "uint16.tif"
+    with rasterio.open(
+        bad_raster,
+        "w",
+        driver="GTiff",
+        width=10,
+        height=10,
+        count=1,
+        dtype="uint16",
+        crs=NLCD_CRS,
+        transform=Affine(PX_SIZE, 0, X, 0, -PX_SIZE, Y),
+    ) as dst:
+        dst.write(np.full((10, 10), 11, dtype=np.uint16), 1)
+
+    with pytest.raises(ValueError, match="uint8"):
+        get_nlcd_stats(extent(TRIANGLE), bad_raster)
+
+
+@pytest.mark.parametrize(
+    "bad_crs",
+    [
+        LON_LAT_CRS,
+        "+proj=aea +lat_1=29.5 +lat_2=45.5 +lat_0=23 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=ft",
+    ],
+    ids=["geographic", "feet"],
+)
+def test_rejects_non_metric_projected_raster(tmp_path, bad_crs):
+    bad_raster = tmp_path / "bad_crs.tif"
+    with rasterio.open(
+        bad_raster,
+        "w",
+        driver="GTiff",
+        width=10,
+        height=10,
+        count=1,
+        dtype="uint8",
+        crs=bad_crs,
+        transform=Affine(PX_SIZE, 0, X, 0, -PX_SIZE, Y),
+    ) as dst:
+        dst.write(np.full((10, 10), 11, dtype=np.uint8), 1)
+
+    with pytest.raises(ValueError, match="projected coordinate system in meters"):
+        get_nlcd_stats(extent(TRIANGLE), bad_raster)
+
+
+def test_rejects_raster_without_crs(tmp_path):
+    bad_raster = tmp_path / "no_crs.tif"
+    with rasterio.open(
+        bad_raster,
+        "w",
+        driver="GTiff",
+        width=10,
+        height=10,
+        count=1,
+        dtype="uint8",
+        transform=Affine(PX_SIZE, 0, X, 0, -PX_SIZE, Y),
+    ) as dst:
+        dst.write(np.full((10, 10), 11, dtype=np.uint8), 1)
+
+    with pytest.raises(ValueError, match="no coordinate system"):
+        get_nlcd_stats(extent(TRIANGLE), bad_raster)
