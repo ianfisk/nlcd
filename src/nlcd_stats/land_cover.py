@@ -1,20 +1,8 @@
-from enum import IntEnum
+from nlcd_stats.class_code import ClassCode
 
 
-class LandCover(IntEnum):
-    """An NLCD class code, with its English name in `label`.
-
-    Members are plain integers, so `raster == LandCover.OPEN_WATER` works, and
-    `LandCover(11).label` looks up the name of a code read from the raster.
-    """
-
-    label: str
-
-    def __new__(cls, code: int, label: str) -> "LandCover":
-        member = int.__new__(cls, code)
-        member._value_ = code
-        member.label = label
-        return member
+class LandCover(ClassCode):
+    """An NLCD class code, with its English name in `label`."""
 
     OPEN_WATER = 11, "Open Water"
     PERENNIAL_ICE_SNOW = 12, "Perennial Ice/Snow"

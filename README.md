@@ -1,6 +1,6 @@
 # NLCD query tool
 
-Find out how much of each land-cover class is inside any area of the lower 48 states, using the 2025 [Annual NLCD](https://www.mrlc.gov/data).
+Find out how much of each land-cover class is inside any area of the lower 48 states, using the 2025 [Annual NLCD](https://www.mrlc.gov/data), or how much of it is irrigated, using [LANID](https://zenodo.org/records/5548555) for 2011–2017.
 
 - `src/nlcd_stats`: the query engine, usable from Python or the command line.
 - `web`: a web app for building the query area by selecting counties.
@@ -24,9 +24,10 @@ npm run build
 
 ### Data
 
-`data/usa_counties_sm.geojson` is in the repo. Queries also need the NLCD raster, which is not:
+`data/usa_counties_sm.geojson` is in the repo. Queries also need the raster of the dataset they use, and those are not:
 
 - 2025 NLCD (CONUS): https://www.mrlc.gov/data > Filter by "Annual NLCD" project and "Land Cover" product. Unzip it to `data/Annual_NLCD_LndCov_2025_CU_C1V2/`.
+- LANID irrigation maps, 2011–2017: https://zenodo.org/records/5548555. Put the files, `lanid2011.tif` to `lanid2017.tif`, in `data/lanid2011-2017/`. Licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), so credit the authors if you publish results: LANID-US: Landsat-based Irrigation Dataset for the United States, https://doi.org/10.5194/essd-13-5689-2021.
 - USA Counties Census:
 	- Detailed, large file: https://data.colorado.gov/dataset/USA-Census-Counties/avfq-hchr/about_data
 	- Small file with coarser boundaries: https://gist.github.com/sdwfrost/d1c73f91dd9d175998ed166eb216994a
@@ -41,12 +42,16 @@ If running the local server, you can select a query extent and get stats instant
 nlcd-server
 ```
 
-Open http://127.0.0.1:8000, select counties, and press **Get stats**.
+Open http://127.0.0.1:8000, select counties, choose a dataset, and press **Get stats**.
 
-### Command line: query NLCD for any GeoJSON
+### Command line: query any GeoJSON
 
 ```bash
-nlcd-stats query_extent.geojson
+nlcd-stats query_extent.geojson                   # land cover, 2025
+nlcd-stats query_extent.geojson --dataset lanid   # irrigation, 2017
+
+# Another year: pass its raster
+nlcd-stats query_extent.geojson --dataset lanid --raster data/lanid2011-2017/lanid2012.tif
 ```
 
 The file can be one exported from the web app or any GeoJSON of polygons.
@@ -55,22 +60,29 @@ The file can be one exported from the web app or any GeoJSON of polygons.
 
 ```python
 import geopandas as gpd
-from nlcd_stats import LandCover, get_nlcd_stats
+from nlcd_stats import Irrigation, LandCover, get_lanid_stats, get_nlcd_stats
 
-stats = get_nlcd_stats(gpd.read_file("query_extent.geojson"))
-stats.loc[LandCover.CULTIVATED_CROPS, "total_km2"]
+extent = gpd.read_file("query_extent.geojson")
+
+land_cover = get_nlcd_stats(extent)
+land_cover.loc[LandCover.CULTIVATED_CROPS, "total_km2"]
+
+irrigation = get_lanid_stats(extent)  # 2017; pass raster_path for another year
+irrigation.loc[Irrigation.IRRIGATED, "total_km2"]
 ```
 
 ### How areas are measured
 
 - A 30 m pixel counts, in full, if its center is inside the area. Overlapping polygons are counted once.
 - Pixels with no data are left out, so percentages are shares of the classified area.
+- Only classes found in the area get a row. An area without irrigation has no "Irrigated" row.
+- LANID records everything that is not irrigated land as "Not irrigated", including lakes and rivers. It also does so outside the lower 48 states instead of marking no data, so an area reaching into the ocean, Canada or Mexico is reported as "Not irrigated" there.
 - The small county file has simplified boundaries. For a typical county its area is within about 0.4% of the official figure, but a few very small ones, such as Virginia's independent cities, are off by up to a third.
 
 ## Develop
 
 ```bash
-pytest                    # Python tests; these do not need the NLCD raster
+pytest                    # Python tests; these do not need the rasters
 
 cd web
 npm run dev               # live reload; run nlcd-server alongside it for the API

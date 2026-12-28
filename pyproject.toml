@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "nlcd-stats"
 version = "0.1.0"
-description = "Land-cover statistics from the Annual NLCD for any geographic extent"
+description = "Land-cover (NLCD) and irrigation (LANID) statistics for any geographic extent"
 readme = "README.md"
 requires-python = ">=3.10"
 # Installed by conda from environment.yml; listed here so the metadata is accurate.
@@ -14,7 +14,8 @@ dependencies = [
   "pandas",
   "rasterio>=1.5.0",
   "geopandas>=1.2",
-  "shapely",
+  "shapely>=2.1",
+  "pyproj",
   "affine",
   "pyogrio",
   "fastapi",

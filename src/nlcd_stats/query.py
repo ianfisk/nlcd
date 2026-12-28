@@ -1,31 +1,35 @@
-"""Query the NLCD raster for the land cover inside a geographic extent."""
+"""Query the NLCD and LANID rasters for the classes inside a geographic extent."""
 
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import pyproj
 import rasterio
+import shapely
 from affine import Affine
 from rasterio.features import geometry_mask
 from rasterio.windows import Window
 from shapely.geometry import box
 
+from nlcd_stats.class_code import ClassCode
+from nlcd_stats.irrigation import Irrigation
 from nlcd_stats.land_cover import LandCover
 
+DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 DEFAULT_RASTER_PATH = (
-    Path(__file__).resolve().parents[2]
-    / "data"
-    / "Annual_NLCD_LndCov_2025_CU_C1V2"
-    / "Annual_NLCD_LndCov_2025_CU_C1V2.tif"
+    DATA_DIR / "Annual_NLCD_LndCov_2025_CU_C1V2" / "Annual_NLCD_LndCov_2025_CU_C1V2.tif"
 )
+DEFAULT_LANID_RASTER_PATH = DATA_DIR / "lanid2011-2017" / "lanid2017.tif"
 
-# Band/channel that records the land-cover code in the NLCD tif.
-LAND_COVER_BAND = 1
+# Band/channel that records the class code in the NLCD and LANID tifs.
+CLASS_BAND = 1
 
-# Pixels per side of each read. A multiple of the raster's 512 px tiles, so no
-# tile is decompressed twice.
+# Pixels per side of each read. A multiple of the rasters' tile sizes (512 px for
+# NLCD, 128 px for LANID), so no tile is decompressed twice.
 WINDOW_SIZE = 4096
 
 # Longest edge, in degrees (about 1 km), allowed before reprojecting.
@@ -60,16 +64,47 @@ def get_nlcd_stats(
             something other than polygons, or does not overlap the raster.
         FileNotFoundError: The raster is missing.
     """
+    return _get_class_stats(query_extent, raster_path, LandCover)
+
+
+def get_lanid_stats(
+    query_extent: gpd.GeoDataFrame,
+    raster_path: str | Path = DEFAULT_LANID_RASTER_PATH,
+) -> pd.DataFrame:
+    """Measure how much irrigated and non-irrigated land lies inside `query_extent`.
+
+    Works like `get_nlcd_stats`, on the LANID irrigation maps. LANID covers the
+    lower 48 states but does not mark where they end: water, Canada and Mexico
+    are all recorded as "Not irrigated".
+
+    Args:
+        query_extent: Polygons in any coordinate system.
+        raster_path: The LANID GeoTIFF of the year to query. Defaults to 2017.
+
+    Returns:
+        One row per class present, in the same form as `get_nlcd_stats`. An
+        extent without irrigation has no "Irrigated" row.
+
+    Raises:
+        ValueError, FileNotFoundError: As for `get_nlcd_stats`.
+    """
+    return _get_class_stats(query_extent, raster_path, Irrigation)
+
+
+def _get_class_stats(
+    query_extent: gpd.GeoDataFrame, raster_path: str | Path, classes: type[ClassCode]
+) -> pd.DataFrame:
+    """Measure how much of each of the raster's `classes` lies inside `query_extent`."""
     raster_path = Path(raster_path)
     if not raster_path.is_file():
         raise FileNotFoundError(
-            f"NLCD raster not found at {raster_path}. See the README for where to download it."
+            f"Raster not found at {raster_path}. See the README for where to download it."
         )
 
     with rasterio.open(raster_path) as raster:
         polygons = _to_crs(query_extent, raster.crs)
 
-        land_cover_counts = np.zeros(256, dtype=np.int64)  # one slot per possible uint8 land-cover code
+        class_counts = np.zeros(256, dtype=np.int64)  # one slot per possible uint8 class code
         for window, window_transform, nearby_window_polygons in _windows(raster, polygons):
             inside_mask = geometry_mask(
                 nearby_window_polygons,
@@ -79,23 +114,29 @@ def get_nlcd_stats(
                 invert=True,
             )
             if inside_mask.any():
-                land_cover_counts += np.bincount(
-                    raster.read(LAND_COVER_BAND, window=window)[inside_mask],
+                class_counts += np.bincount(
+                    raster.read(CLASS_BAND, window=window)[inside_mask],
                     minlength=256)
 
         if raster.nodata is not None:
-            land_cover_counts[int(raster.nodata)] = 0
+            class_counts[int(raster.nodata)] = 0
 
         pixel_km2 = abs(raster.transform.determinant) / M2_PER_KM2
 
-    present_codes = np.flatnonzero(land_cover_counts)
+    present_codes = np.flatnonzero(class_counts)
     if present_codes.size == 0:
-        raise ValueError("The extent does not overlap any NLCD data (CONUS only).")
+        raise ValueError("The extent does not overlap any data in the raster (CONUS only).")
+    unknown_codes = set(present_codes) - set(classes)
+    if unknown_codes:
+        raise ValueError(
+            f"{raster_path.name} has codes that are not {classes.__name__} classes. "
+            "Is it a raster from another dataset?"
+        )
 
-    present_counts = land_cover_counts[present_codes]
+    present_counts = class_counts[present_codes]
     return pd.DataFrame(
         {
-            "label": [LandCover(code).label for code in present_codes],
+            "label": [classes(code).label for code in present_codes],
             "total_km2": present_counts * pixel_km2,
             "percentage": 100 * present_counts / present_counts.sum(),
         },
@@ -121,7 +162,29 @@ def _to_crs(extent: gpd.GeoDataFrame, crs: rasterio.crs.CRS) -> gpd.GeoSeries:
     if geometry.crs.is_geographic:
         geometry = geometry.segmentize(MAX_EDGE_DEGREES)
 
-    return geometry.to_crs(crs)
+    # Do not use `geometry.to_crs` directly: it may reuse a transformer made while the network was on,
+    # which could return infinite coordinates if a correction-grid download failed.
+    with _proj_network_off():
+        transformer = pyproj.Transformer.from_crs(geometry.crs, crs, always_xy=True)
+        projected = shapely.transform(geometry.array, transformer.transform, interleaved=False)
+
+    return gpd.GeoSeries(projected, index=geometry.index, crs=crs)
+
+
+@contextmanager
+def _proj_network_off() -> Iterator[None]:
+    """Keep PROJ from downloading datum-correction grids, which conda allows by default.
+
+    When a download fails, PROJ returns infinite coordinates instead of an error.
+    The corrections are 1-2 m, too small to matter for 30 m pixels, so just skip it in
+    this project.
+    """
+    was_enabled = pyproj.network.is_network_enabled()
+    pyproj.network.set_network_enabled(False)
+    try:
+        yield
+    finally:
+        pyproj.network.set_network_enabled(was_enabled)
 
 
 def _windows(

@@ -1,13 +1,24 @@
 import geopandas as gpd
 import numpy as np
+import pyproj
 import pytest
 import rasterio
-from conftest import CODES, NLCD_CRS, NODATA, NODATA_COLS, ORIGIN, PX_SIZE, TEST_RASTER_SZ_PX
+from conftest import (
+    CODES,
+    LANID_CODES,
+    LANID_CRS,
+    NLCD_CRS,
+    NODATA,
+    NODATA_COLS,
+    ORIGIN,
+    PX_SIZE,
+    TEST_RASTER_SZ_PX,
+)
 from shapely import contains_xy
 from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon, box
 
-from nlcd_stats import LandCover, get_nlcd_stats, query
+from nlcd_stats import Irrigation, LandCover, get_lanid_stats, get_nlcd_stats, query
 
 M2_PER_KM2 = 1e6
 X, Y = ORIGIN
@@ -21,7 +32,7 @@ def extent(*shapes, crs=NLCD_CRS):
     return gpd.GeoDataFrame(geometry=list(shapes), crs=crs)
 
 
-def brute_force(raster_path, shape):
+def brute_force_class_counts(raster_path, shape):
     """Count classes by testing every pixel center against the shape."""
     with rasterio.open(raster_path) as raster:
         pixels = raster.read(1)
@@ -61,7 +72,7 @@ LINE = LineString([(X, Y), (X + PX_SIZE, Y)])
 def test_counts_pixels_whose_center_is_inside(raster_path, monkeypatch, shape, window_size):
     monkeypatch.setattr(query, "WINDOW_SIZE", window_size)
     query_extent = extent(shape)
-    expected = brute_force(raster_path, shape)
+    expected = brute_force_class_counts(raster_path, shape)
 
     stats = get_nlcd_stats(query_extent, raster_path)
 
@@ -86,7 +97,7 @@ def test_overlapping_features_are_counted_once(raster_path):
     left = box(X, Y - height_meters, X + width_meters, Y)
     right = translate(left, xoff=width_meters / 2)  # overlaps half of `left`
     query_extent = extent(left, right)
-    expected = brute_force(raster_path, left.union(right))
+    expected = brute_force_class_counts(raster_path, left.union(right))
 
     stats = get_nlcd_stats(query_extent, raster_path)
 
@@ -128,7 +139,7 @@ def test_reprojects_the_extent(raster_path):
     max_edge_meters = 10
     lon_lat = extent(TRIANGLE).segmentize(max_edge_meters).to_crs(LON_LAT_CRS)
     query_extent = gpd.GeoDataFrame(geometry=lon_lat)
-    expected_km2 = sum(brute_force(raster_path, TRIANGLE).values()) * PIXEL_KM2
+    expected_km2 = sum(brute_force_class_counts(raster_path, TRIANGLE).values()) * PIXEL_KM2
     relative_tolerance = 1e-3  # reprojecting may tip a few edge pixels in or out
 
     stats = get_nlcd_stats(query_extent, raster_path)
@@ -176,3 +187,32 @@ def test_missing_raster(tmp_path):
 
     with pytest.raises(FileNotFoundError, match="README"):
         get_nlcd_stats(query_extent, missing_path)
+
+
+def test_lanid_counts_pixels_whose_center_is_inside(lanid_raster_path):
+    query_extent = extent(SQUARE_WITH_HOLE, crs=LANID_CRS)
+    expected = brute_force_class_counts(lanid_raster_path, SQUARE_WITH_HOLE)
+
+    stats = get_lanid_stats(query_extent, lanid_raster_path)
+
+    assert pixel_counts(stats) == expected
+
+
+def test_lanid_stats_are_labelled_as_irrigation(lanid_raster_path):
+    query_extent = extent(TRIANGLE, crs=LANID_CRS)
+
+    stats = get_lanid_stats(query_extent, lanid_raster_path)
+
+    assert stats.index.tolist() == LANID_CODES
+    assert stats.loc[Irrigation.NOT_IRRIGATED, "label"] == "Not irrigated"
+    assert stats.loc[Irrigation.IRRIGATED, "label"] == "Irrigated"
+    assert stats["percentage"].sum() == pytest.approx(100)
+
+
+def test_rejects_the_raster_of_another_dataset(raster_path, lanid_raster_path):
+    query_extent = extent(TRIANGLE)
+
+    with pytest.raises(ValueError, match="not LandCover classes"):
+        get_nlcd_stats(query_extent, lanid_raster_path)
+    with pytest.raises(ValueError, match="not Irrigation classes"):
+        get_lanid_stats(query_extent, raster_path)
