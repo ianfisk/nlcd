@@ -11,7 +11,7 @@ import {
 
 const allCounties: County[] = JSON.parse(
   readFileSync(
-    new URL("../../../data/usa_counties_sm.geojson", import.meta.url),
+    new URL("../../../data/cb_2017_us_county_20m.geojson", import.meta.url),
     "utf8"
   )
 ).features;

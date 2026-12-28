@@ -28,7 +28,7 @@ npm run build
 
 ### Data
 
-`data/usa_counties_sm.geojson` is in the repo. Queries also need the raster of the dataset they use, and those are not:
+`data/cb_2017_us_county_20m.geojson` is in the repo. Queries also need the raster of the dataset they use, and those are not:
 
 - 2025 NLCD (CONUS): https://www.mrlc.gov/data > Filter by "Annual NLCD" project and "Land Cover" product. Unzip it to `data/Annual_NLCD_LndCov_2025_CU_C1V2/`.
 - LANID irrigation maps, 2011–2017: https://zenodo.org/records/5548555. Put the files, `lanid2011.tif` to `lanid2017.tif`, in `data/lanid2011-2017/`. Licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), so credit the authors if you publish results: LANID-US: Landsat-based Irrigation Dataset for the United States, https://doi.org/10.5194/essd-13-5689-2021.

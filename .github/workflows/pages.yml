@@ -7,7 +7,7 @@ on:
     branches: [main]
     paths:
       - web/**
-      - data/usa_counties_sm.geojson
+      - data/cb_2017_us_county_20m.geojson
       - .github/workflows/pages.yml
   workflow_dispatch:
 

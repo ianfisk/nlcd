@@ -3,7 +3,7 @@
 # Data is downloaded separately (see README), except the small county file,
 # which the web app bundles at build time.
 data/*
-!data/usa_counties_sm.geojson
+!data/cb_2017_us_county_20m.geojson
 
 # Python
 __pycache__/

@@ -1,4 +1,4 @@
-import booleanIntersects from '@turf/boolean-intersects';
+import booleanIntersects from "@turf/boolean-intersects";
 import type {
   Feature,
   FeatureCollection,
@@ -7,8 +7,8 @@ import type {
   Point,
   Polygon,
   Position,
-} from 'geojson';
-import countiesUrl from '../../../data/usa_counties_sm.geojson?url';
+} from "geojson";
+import countiesUrl from "../../../data/cb_2017_us_county_20m.geojson?url";
 
 export interface CountyProperties {
   GEOID: string;
@@ -42,7 +42,8 @@ const CONUS_STATES: Record<string, string> = {
 /** Load the CONUS counties. */
 export async function loadCounties(): Promise<County[]> {
   const response = await fetch(countiesUrl);
-  if (!response.ok) throw new Error(`The county file returned ${response.status}.`);
+  if (!response.ok)
+    throw new Error(`The county file returned ${response.status}.`);
   const collection = (await response.json()) as FeatureCollection<
     Polygon | MultiPolygon,
     CountyProperties
@@ -61,8 +62,13 @@ export function countyName({ properties }: County): string {
 export function indexCounties(counties: County[]): IndexedCounty[] {
   return counties.map((county) => {
     const { type, coordinates } = county.geometry;
-    const rings = type === 'Polygon' ? coordinates : coordinates.flat();
-    const bounds: IndexedCounty['bounds'] = [Infinity, Infinity, -Infinity, -Infinity];
+    const rings = type === "Polygon" ? coordinates : coordinates.flat();
+    const bounds: IndexedCounty["bounds"] = [
+      Infinity,
+      Infinity,
+      -Infinity,
+      -Infinity,
+    ];
     for (const [x, y] of rings.flat()) {
       bounds[0] = Math.min(bounds[0], x);
       bounds[1] = Math.min(bounds[1], y);
@@ -81,29 +87,34 @@ export function indexCounties(counties: County[]): IndexedCounty[] {
 export function countiesAlong(
   counties: IndexedCounty[],
   from: Position,
-  to: Position,
+  to: Position
 ): County[] {
   const isPoint = from[0] === to[0] && from[1] === to[1];
   const stroke: Point | LineString = isPoint
-    ? { type: 'Point', coordinates: from }
-    : { type: 'LineString', coordinates: [from, to] };
+    ? { type: "Point", coordinates: from }
+    : { type: "LineString", coordinates: [from, to] };
   const west = Math.min(from[0], to[0]);
   const east = Math.max(from[0], to[0]);
   const south = Math.min(from[1], to[1]);
   const north = Math.max(from[1], to[1]);
 
   return counties
-    .filter(({ bounds: [w, s, e, n] }) => w <= east && e >= west && s <= north && n >= south)
+    .filter(
+      ({ bounds: [w, s, e, n] }) =>
+        w <= east && e >= west && s <= north && n >= south
+    )
     .filter(({ county }) => booleanIntersects(stroke, county))
     .map(({ county }) => county);
 }
 
 export function toExtent(
   counties: County[],
-  selected: ReadonlySet<string>,
+  selected: ReadonlySet<string>
 ): FeatureCollection<Polygon | MultiPolygon, CountyProperties> {
   return {
-    type: 'FeatureCollection',
-    features: counties.filter((county) => selected.has(county.properties.GEOID)),
+    type: "FeatureCollection",
+    features: counties.filter((county) =>
+      selected.has(county.properties.GEOID)
+    ),
   };
 }
