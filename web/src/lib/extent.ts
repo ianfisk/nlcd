@@ -8,6 +8,12 @@ export type ParsedExtent =
   | { kind: 'counties'; geoids: Set<string>; bounds: LonLatBounds }
   | { kind: 'custom'; features: PolygonFeature[]; bounds: LonLatBounds };
 
+/** Approximate lon/lat bounds of the conterminous US (CONUS) with a small margin. */
+export const CONUS_LON_LAT_BOUNDS: LonLatBounds = [
+  [-125, 24],
+  [-66, 50],
+];
+
 const ALLOWED_CRS_NAMES = new Set([
   'urn:ogc:def:crs:ogc:1.3:crs84',
   'ogc:1.3:crs84',
@@ -50,9 +56,10 @@ function validatePosition(pos: unknown): asserts pos is Position {
     throw new Error('Coordinates must be finite [longitude, latitude] numbers.');
   }
   const [lon, lat] = pos;
-  if (lon < -180 || lon > 180 || lat < -90 || lat > 90) {
+  const [[west, south], [east, north]] = CONUS_LON_LAT_BOUNDS;
+  if (lon < west || lon > east || lat < south || lat > north) {
     throw new Error(
-      `Coordinates [${lon}, ${lat}] are outside valid longitude/latitude bounds ([-180, 180] × [-90, 90]).`,
+      `Coordinates [${lon}, ${lat}] are outside the CONUS bounds ([${west}, ${east}] × [${south}, ${north}]).`,
     );
   }
 }

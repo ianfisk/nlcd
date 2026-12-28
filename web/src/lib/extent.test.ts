@@ -115,13 +115,44 @@ describe('parseExtent', () => {
     expect(parsed.kind).toBe('custom');
   });
 
-  it('treats non-CONUS county GEOIDs (e.g. Alaska) as custom polygons', () => {
+  it('rejects non-CONUS county GEOIDs (e.g. Alaska) outside CONUS bounds', () => {
     const alaskaCounty = allCounties.find((county) => county.properties.STATEFP === '02')!;
     const raw = JSON.stringify({ type: 'FeatureCollection', features: [alaskaCounty] });
 
-    const parsed = parseExtent(raw, counties);
+    expect(() => parseExtent(raw, counties)).toThrow(/CONUS bounds/);
+  });
 
-    expect(parsed.kind).toBe('custom');
+  it('rejects custom polygons extending outside CONUS bounds', () => {
+    const hawaiiBox: PolygonFeature = {
+      type: 'Feature',
+      properties: {},
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [-156.0, 19.0],
+            [-155.0, 19.0],
+            [-155.0, 20.0],
+            [-156.0, 20.0],
+            [-156.0, 19.0],
+          ],
+        ],
+      },
+    };
+    const raw = JSON.stringify({ type: 'FeatureCollection', features: [hawaiiBox] });
+
+    expect(() => parseExtent(raw, counties)).toThrow(/CONUS bounds/);
+  });
+
+  it('accepts all CONUS counties within the bounds', () => {
+    const exported = JSON.stringify({ type: 'FeatureCollection', features: counties });
+
+    const parsed = parseExtent(exported, counties);
+
+    expect(parsed.kind).toBe('counties');
+    if (parsed.kind === 'counties') {
+      expect(parsed.geoids.size).toBe(counties.length);
+    }
   });
 
   it.each([
@@ -181,7 +212,7 @@ describe('parseExtent', () => {
             properties: {},
             geometry: {
               type: 'Polygon',
-              coordinates: [[[-105, 95], [-104, 95], [-104, 96], [-105, 95]]],
+              coordinates: [[[-105, 55], [-104, 55], [-104, 56], [-105, 55]]],
             },
           },
         ],
