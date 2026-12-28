@@ -1,4 +1,4 @@
-"""FastAPI app serving the web app and a small NLCD query API."""
+"""FastAPI app serving the web app and a small API for querying NLCD and LANID."""
 
 from pathlib import Path
 from typing import Any, Literal
@@ -10,7 +10,7 @@ from fastapi.responses import PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from nlcd_stats import get_nlcd_stats
+from nlcd_stats import get_lanid_stats, get_nlcd_stats
 
 WEB_DIST = Path(__file__).resolve().parents[2] / "web" / "dist"
 
@@ -40,7 +40,9 @@ def health() -> dict[str, str]:
 
 # A plain `def`, so FastAPI runs the slow query in a worker thread.
 @app.post("/api/stats")
-def stats(query_extent: FeatureCollection) -> list[ClassStats]:
+def stats(
+    query_extent: FeatureCollection, dataset: Literal["nlcd", "lanid"] = "nlcd"
+) -> list[ClassStats]:
     if not query_extent.features:
         raise HTTPException(422, "The extent has no features.")
     try:
@@ -48,8 +50,9 @@ def stats(query_extent: FeatureCollection) -> list[ClassStats]:
     except Exception as error:  # shapely and geopandas raise many types on bad GeoJSON
         raise HTTPException(422, "The extent is not valid GeoJSON.") from error
 
+    get_stats = get_lanid_stats if dataset == "lanid" else get_nlcd_stats
     try:
-        result = get_nlcd_stats(extent)
+        result = get_stats(extent)
     except ValueError as error:
         raise HTTPException(422, str(error)) from error
     except FileNotFoundError as error:

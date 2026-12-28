@@ -2,12 +2,12 @@ from http import HTTPStatus
 
 import geopandas as gpd
 import pytest
-from conftest import CODES, NLCD_CRS, ORIGIN
+from conftest import CODES, LANID_CODES, NLCD_CRS, ORIGIN
 from fastapi.testclient import TestClient
 from shapely.geometry import box
 
 from nlcd_server import app as server
-from nlcd_stats import LandCover, get_nlcd_stats
+from nlcd_stats import LandCover, get_lanid_stats, get_nlcd_stats
 
 M2_PER_KM2 = 1e6
 LON_LAT_CRS = "EPSG:4326"
@@ -20,8 +20,11 @@ FAR_AWAY = box(0, 0, 100, 100)  # well south of the fake raster
 
 
 @pytest.fixture
-def client(raster_path, monkeypatch):
+def client(raster_path, lanid_raster_path, monkeypatch):
     monkeypatch.setattr(server, "get_nlcd_stats", lambda extent: get_nlcd_stats(extent, raster_path))
+    monkeypatch.setattr(
+        server, "get_lanid_stats", lambda extent: get_lanid_stats(extent, lanid_raster_path)
+    )
     return TestClient(server.app)
 
 
@@ -49,6 +52,26 @@ def test_stats_returns_a_json_row_per_land_cover_class(client):
     assert rows[0]["label"] == LandCover.OPEN_WATER.label
     assert sum(row["total_km2"] for row in rows) == pytest.approx(expected_km2, rel=relative_tolerance)
     assert sum(row["percentage"] for row in rows) == pytest.approx(100)
+
+
+@pytest.mark.parametrize(
+    ("dataset", "expected_codes"), [("nlcd", CODES), ("lanid", LANID_CODES)]
+)
+def test_stats_come_from_the_requested_dataset(client, dataset, expected_codes):
+    body = geojson(SQUARE)
+
+    response = client.post("/api/stats", params={"dataset": dataset}, json=body)
+
+    assert response.status_code == HTTPStatus.OK
+    assert [row["code"] for row in response.json()] == expected_codes
+
+
+def test_stats_rejects_an_unknown_dataset(client):
+    body = geojson(SQUARE)
+
+    response = client.post("/api/stats", params={"dataset": "unknown"}, json=body)
+
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_ENTITY
 
 
 @pytest.mark.parametrize(

@@ -15,7 +15,7 @@
     <thead>
       <tr>
         <th>Code</th>
-        <th>Land cover</th>
+        <th>Class</th>
         <th class="num">Area (km²)</th>
         <th class="num">Share</th>
       </tr>

@@ -7,6 +7,13 @@ export interface ClassStats {
   percentage: number;
 }
 
+/** The datasets `nlcd-server` can query, by the name its API knows them by. */
+export const DATASETS = {
+  nlcd: 'Land cover (NLCD 2025)',
+  lanid: 'Irrigation (LANID 2017)',
+};
+export type Dataset = keyof typeof DATASETS;
+
 /** True when the page is served by the local `nlcd-server`, false on a static host. */
 export async function hasApi(): Promise<boolean> {
   try {
@@ -18,10 +25,11 @@ export async function hasApi(): Promise<boolean> {
 }
 
 export async function fetchStats(
+  dataset: Dataset,
   extent: FeatureCollection,
   signal: AbortSignal,
 ): Promise<ClassStats[]> {
-  const response = await fetch('api/stats', {
+  const response = await fetch(`api/stats?dataset=${dataset}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(extent),

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { fetchStats, hasApi, type ClassStats } from './lib/api';
+  import { DATASETS, fetchStats, hasApi, type ClassStats, type Dataset } from './lib/api';
   import { loadCounties, toExtent, type County } from './lib/counties';
   import CountyMap from './lib/CountyMap.svelte';
   import StatsTable from './lib/StatsTable.svelte';
@@ -9,6 +9,7 @@
 
   let counties = $state.raw<County[]>([]);
   let selected = $state.raw<ReadonlySet<string>>(new Set());
+  let dataset = $state<Dataset>('nlcd');
   let apiAvailable = $state<boolean>();
   let stats = $state.raw<ClassStats[]>();
   let request = $state.raw<AbortController>();
@@ -23,9 +24,13 @@
     }
   });
 
-  /** Change the selection, dropping results that no longer describe it. */
   function select(next: ReadonlySet<string>) {
     selected = next;
+    clearStats();
+  }
+
+  /** Drop results, and any still on their way, that no longer describe the query. */
+  function clearStats() {
     request?.abort();
     request = undefined;
     stats = undefined;
@@ -48,7 +53,7 @@
     stats = undefined;
     error = '';
     try {
-      stats = await fetchStats(toExtent(counties, selected), mine.signal);
+      stats = await fetchStats(dataset, toExtent(counties, selected), mine.signal);
     } catch (cause) {
       if (!mine.signal.aborted) error = `Could not get stats. ${(cause as Error).message}`;
     } finally {
@@ -76,7 +81,10 @@
     <a href="https://www.mrlc.gov/data" target="_blank" rel="noopener noreferrer"
       >NLCD 2025 land-cover class</a
     >
-    it contains.
+    it contains, or how much of it is
+    <a href="https://zenodo.org/records/5548555" target="_blank" rel="noopener noreferrer"
+      >irrigated (LANID 2017)</a
+    >.
   </p>
 
   <ul class="gestures" aria-label="Map controls">
@@ -101,6 +109,11 @@
       onclick={exportExtent}>Export GeoJSON</button
     >
     {#if apiAvailable}
+      <select aria-label="Dataset" bind:value={dataset} onchange={clearStats}>
+        {#each Object.entries(DATASETS) as [name, label] (name)}
+          <option value={name}>{label}</option>
+        {/each}
+      </select>
       <button
         type="button"
         class="primary"
@@ -116,7 +129,8 @@
 
   {#if apiAvailable === false}
     <p class="note">
-      To get the stats, run <code>nlcd-stats {EXPORT_NAME}</code> on the exported file.
+      To get the stats, run <code>nlcd-stats {EXPORT_NAME}</code> on the exported file. For
+      irrigation, add <code>--dataset lanid</code>.
     </p>
   {/if}
 
