@@ -1,19 +1,32 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { DATASETS, fetchStats, hasApi, type ClassStats, type Dataset } from './lib/api';
-  import { loadCounties, toExtent, type County } from './lib/counties';
-  import CountyMap from './lib/CountyMap.svelte';
+  import { loadCounties, type County } from './lib/counties';
+  import CountyMap, { type FitRequest } from './lib/CountyMap.svelte';
+  import {
+    combineExtent,
+    formatSelectionSummary,
+    parseExtent,
+    type PolygonFeature,
+  } from './lib/extent';
   import StatsTable from './lib/StatsTable.svelte';
 
   const EXPORT_NAME = 'query_extent.geojson';
 
   let counties = $state.raw<County[]>([]);
   let selected = $state.raw<ReadonlySet<string>>(new Set());
+  let customFeatures = $state.raw<PolygonFeature[]>([]);
+  let fitRequest = $state.raw<FitRequest>();
+  let fitSeq = 0;
+  let fileInput: HTMLInputElement;
   let dataset = $state<Dataset>('nlcd');
   let apiAvailable = $state<boolean>();
   let stats = $state.raw<ClassStats[]>();
   let request = $state.raw<AbortController>();
   let error = $state('');
+
+  const hasExtent = $derived(selected.size > 0 || customFeatures.length > 0);
+  const summary = $derived(formatSelectionSummary(selected.size, customFeatures.length));
 
   onMount(async () => {
     hasApi().then((available) => (apiAvailable = available));
@@ -26,6 +39,12 @@
 
   function select(next: ReadonlySet<string>) {
     selected = next;
+    clearStats();
+  }
+
+  function clearAll() {
+    selected = new Set();
+    customFeatures = [];
     clearStats();
   }
 
@@ -47,13 +66,42 @@
     if (geoids.some((geoid) => !selected.has(geoid))) select(new Set([...selected, ...geoids]));
   }
 
+  async function importFile(file: File) {
+    if (!counties.length) return;
+    try {
+      const parsed = parseExtent(await file.text(), counties);
+      clearStats();
+      if (parsed.kind === 'counties') {
+        selected = parsed.geoids;
+        customFeatures = [];
+      } else {
+        selected = new Set();
+        customFeatures = parsed.features;
+      }
+      fitRequest = { bounds: parsed.bounds, id: ++fitSeq };
+    } catch (cause) {
+      error = `Could not load GeoJSON. ${(cause as Error).message}`;
+    }
+  }
+
+  function onFilePicked(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (file) importFile(file);
+  }
+
   async function getStats() {
     const mine = new AbortController();
     request = mine;
     stats = undefined;
     error = '';
     try {
-      stats = await fetchStats(dataset, toExtent(counties, selected), mine.signal);
+      stats = await fetchStats(
+        dataset,
+        combineExtent(counties, selected, customFeatures),
+        mine.signal,
+      );
     } catch (cause) {
       if (!mine.signal.aborted) error = `Could not get stats. ${(cause as Error).message}`;
     } finally {
@@ -62,7 +110,7 @@
   }
 
   function exportExtent() {
-    const json = JSON.stringify(toExtent(counties, selected));
+    const json = JSON.stringify(combineExtent(counties, selected, customFeatures));
     const url = URL.createObjectURL(new Blob([json], { type: 'application/geo+json' }));
     const link = document.createElement('a');
     link.href = url;
@@ -94,18 +142,33 @@
     <li><kbd>scroll</kbd> zoom</li>
   </ul>
 
-  <CountyMap {counties} {selected} ontoggle={toggle} onpaint={paint} />
+  <CountyMap
+    {counties}
+    {selected}
+    {customFeatures}
+    {fitRequest}
+    ontoggle={toggle}
+    onpaint={paint}
+    onimport={importFile}
+  />
 
   <div class="bar">
-    <span class="count" role="status">
-      {selected.size}
-      {selected.size === 1 ? 'county' : 'counties'} selected
-    </span>
-    <button type="button" disabled={!selected.size} onclick={() => select(new Set())}>Clear</button>
+    <span class="count" role="status">{summary}</span>
+    <button type="button" disabled={!hasExtent} onclick={clearAll}>Clear</button>
+    <input
+      bind:this={fileInput}
+      type="file"
+      accept=".geojson,.json,application/geo+json,application/json"
+      hidden
+      onchange={onFilePicked}
+    />
+    <button type="button" disabled={!counties.length} onclick={() => fileInput.click()}
+      >Import GeoJSON</button
+    >
     <button
       type="button"
       class={{ primary: apiAvailable === false }}
-      disabled={!selected.size}
+      disabled={!hasExtent}
       onclick={exportExtent}>Export GeoJSON</button
     >
     {#if apiAvailable}
@@ -117,7 +180,7 @@
       <button
         type="button"
         class="primary"
-        disabled={!selected.size || !!request}
+        disabled={!hasExtent || !!request}
         onclick={getStats}>{request ? 'Calculating…' : 'Get stats'}</button
       >
     {/if}

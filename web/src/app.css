@@ -95,6 +95,20 @@ code {
   user-select: none;
   -webkit-user-select: none;
 }
+.drop-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--accent);
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.85);
+  color: var(--accent);
+  font-weight: 600;
+  pointer-events: none;
+  z-index: 10;
+}
 
 /* Actions */
 .bar {
