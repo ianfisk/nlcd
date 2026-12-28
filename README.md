@@ -6,6 +6,10 @@ Find out how much of each land-cover class is inside any area of the lower 48 st
 - `web`: a web app for building the query area by selecting counties.
 - `src/nlcd_server`: a local server that runs the web app and the query engine together.
 
+The app deployed to GitHub pages allows you to create a query extent and download it as GeoJSON, but it is up to you to run `nlcd-stats query_extent.geojson` to get NLCD stats for the query.
+
+If you check out this repo, download the datasets, and run the web app locally with `nlcd-server`, you can create a query and get NLCD stats immediately in your browser.
+
 ## Development Setup
 
 ```bash
@@ -31,6 +35,8 @@ npm run build
 - USA Counties Census:
 	- Detailed, large file: https://data.colorado.gov/dataset/USA-Census-Counties/avfq-hchr/about_data
 	- Small file with coarser boundaries: https://gist.github.com/sdwfrost/d1c73f91dd9d175998ed166eb216994a
+
+Downloaded datasets should be placed in `data/` and unzipped there; further modifications to paths are generally not needed (on Mac). See `src/nlcd_stats/query.py` for the exact file paths that are loaded.
 
 ## Use
 
