@@ -67,7 +67,7 @@
         if (isDragging) return 'grabbing';
         return hovered ? 'pointer' : 'grab';
       },
-      getTooltip: () => (hovered ? { text: countyName(hovered) } : null),
+      getTooltip: () => (hovered && !shiftHeld ? { text: countyName(hovered) } : null),
       onHover: ({ x, y }) => {
         hovered = countyAt(x, y);
       },
