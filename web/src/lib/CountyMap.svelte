@@ -41,6 +41,9 @@
   let painting = false;
 
   const index = $derived(indexCounties(counties));
+  const selectedCounties = $derived(
+    counties.filter((county) => selected.has(county.properties.GEOID)),
+  );
 
   onMount(() => {
     const { clientWidth: width, clientHeight: height } = container;
@@ -112,7 +115,7 @@
         // its neighbors.
         new GeoJsonLayer<CountyProperties>({
           id: 'selected',
-          data: counties.filter((county) => selected.has(county.properties.GEOID)),
+          data: selectedCounties,
           getFillColor: HIGHLIGHT,
           getLineColor: ACCENT,
           lineWidthUnits: 'pixels',
