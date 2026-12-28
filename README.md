@@ -48,7 +48,7 @@ If running the local server, you can select a query extent and get stats instant
 nlcd-server
 ```
 
-Open http://127.0.0.1:8000, select counties, choose a dataset, and press **Get stats**.
+`nlcd-server` rebuilds the web app on startup (`npm run build` in `web/`), so run `npm install` in `web/` once first. Open http://127.0.0.1:8000, select counties, choose a dataset, and press **Get stats**.
 
 ### Command line: query any GeoJSON
 
@@ -91,7 +91,7 @@ irrigation.loc[Irrigation.IRRIGATED, "total_km2"]
 pytest                    # Python tests; these do not need the rasters
 
 cd web
-npm run dev               # live reload; run nlcd-server alongside it for the API
+npm run dev               # live reload for web app development
 npm run check && npm test
 ```
 
