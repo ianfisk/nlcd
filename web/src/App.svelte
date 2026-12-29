@@ -130,7 +130,7 @@
       >NLCD 2025 land-cover class</a
     >
     it contains, or how much of it is
-    <a href="https://zenodo.org/records/5548555" target="_blank" rel="noopener noreferrer"
+    <a href="https://www.sciencebase.gov/catalog/item/63b5dbd9d34e92aad3caa517" target="_blank" rel="noopener noreferrer"
       >irrigated (LANID 2020)</a
     >.
   </p>
