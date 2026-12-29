@@ -37,7 +37,7 @@ def main() -> int:
         "--dataset",
         choices=DATASETS,
         default="nlcd",
-        help="nlcd: land cover, 2025 (the default); lanid: irrigation, 2017",
+        help="nlcd: land cover, 2025 (the default); lanid: irrigation, 2020",
     )
     parser.add_argument(
         "--raster",

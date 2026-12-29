@@ -10,7 +10,7 @@ export interface ClassStats {
 /** The datasets `nlcd-server` can query, by the name its API knows them by. */
 export const DATASETS = {
   nlcd: 'Land cover (NLCD 2025)',
-  lanid: 'Irrigation (LANID 2017)',
+  lanid: 'Irrigation (LANID 2020)',
 };
 export type Dataset = keyof typeof DATASETS;
 

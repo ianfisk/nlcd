@@ -14,6 +14,8 @@ from conftest import (
     ORIGIN,
     PX_SIZE,
     TEST_RASTER_SZ_PX,
+    random_pixels,
+    write_raster,
 )
 from shapely import contains_xy
 from shapely.affinity import translate
@@ -207,6 +209,27 @@ def test_lanid_stats_are_labelled_as_irrigation(lanid_raster_path):
     assert stats.index.tolist() == LANID_CODES
     assert stats.loc[Irrigation.NOT_IRRIGATED, "label"] == "Not irrigated"
     assert stats.loc[Irrigation.IRRIGATED, "label"] == "Irrigated"
+    assert stats["percentage"].sum() == pytest.approx(100)
+
+
+def test_lanid_ignores_nodata_zero(tmp_path):
+    lanid_with_nodata_zero = write_raster(
+        tmp_path / "lanid2020.tif", random_pixels(LANID_CODES), LANID_CRS, nodata=0
+    )
+    query_extent = extent(SQUARE_WITH_HOLE, crs=LANID_CRS)
+    with rasterio.open(lanid_with_nodata_zero) as raster:
+        pixels = raster.read(1)
+    rows, cols = np.indices(pixels.shape)
+    xs = X + PX_SIZE * (cols + 0.5)
+    ys = Y - PX_SIZE * (rows + 0.5)
+    inside = contains_xy(SQUARE_WITH_HOLE, xs, ys)
+    codes, counts = np.unique(pixels[inside], return_counts=True)
+    expected = dict(zip(codes.tolist(), counts.tolist(), strict=True))
+
+    stats = get_lanid_stats(query_extent, lanid_with_nodata_zero)
+
+    assert stats.index.tolist() == LANID_CODES
+    assert pixel_counts(stats) == expected
     assert stats["percentage"].sum() == pytest.approx(100)
 
 

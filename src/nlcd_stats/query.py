@@ -25,7 +25,7 @@ DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 DEFAULT_RASTER_PATH = (
     DATA_DIR / "Annual_NLCD_LndCov_2025_CU_C1V2" / "Annual_NLCD_LndCov_2025_CU_C1V2.tif"
 )
-DEFAULT_LANID_RASTER_PATH = DATA_DIR / "lanid2011-2017" / "lanid2017.tif"
+DEFAULT_LANID_RASTER_PATH = DATA_DIR / "lanid2020.tif"
 
 # Band/channel that records the class code in the NLCD and LANID tifs.
 CLASS_BAND = 1
@@ -91,9 +91,13 @@ def get_lanid_stats(
     but does not mark where they end: water, Canada and Mexico are all recorded
     as "Not irrigated".
 
+    The raster's `nodata` metadata is ignored because some LANID releases
+    (such as `lanid2020.tif`) tag `0` as `nodata` even though `0` encodes
+    "Not irrigated".
+
     Args:
         query_extent: Polygons in any coordinate system.
-        raster_path: The LANID GeoTIFF of the year to query. Defaults to 2017.
+        raster_path: The LANID GeoTIFF of the year to query. Defaults to 2020.
 
     Returns:
         One row per class present, in the same form as `get_nlcd_stats`. An
@@ -102,7 +106,7 @@ def get_lanid_stats(
     Raises:
         ValueError, FileNotFoundError: As for `get_nlcd_stats`.
     """
-    return _get_class_stats(query_extent, raster_path, Irrigation)
+    return _get_class_stats(query_extent, raster_path, Irrigation, ignore_nodata=True)
 
 
 def _validate_raster(raster: rasterio.DatasetReader, raster_path: Path) -> None:
@@ -124,7 +128,11 @@ def _validate_raster(raster: rasterio.DatasetReader, raster_path: Path) -> None:
 
 
 def _get_class_stats(
-    query_extent: gpd.GeoDataFrame, raster_path: str | Path, classes: type[ClassCode]
+    query_extent: gpd.GeoDataFrame,
+    raster_path: str | Path,
+    classes: type[ClassCode],
+    *,
+    ignore_nodata: bool = False,
 ) -> pd.DataFrame:
     """Measure how much of each of the raster's `classes` lies inside `query_extent`.
 
@@ -155,7 +163,8 @@ def _get_class_stats(
                     minlength=256)
 
         if (
-            raster.nodata is not None
+            not ignore_nodata
+            and raster.nodata is not None
             and math.isfinite(raster.nodata)
             and float(raster.nodata).is_integer()
             and 0 <= raster.nodata <= 255

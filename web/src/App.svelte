@@ -131,7 +131,7 @@
     >
     it contains, or how much of it is
     <a href="https://zenodo.org/records/5548555" target="_blank" rel="noopener noreferrer"
-      >irrigated (LANID 2017)</a
+      >irrigated (LANID 2020)</a
     >.
   </p>
 
