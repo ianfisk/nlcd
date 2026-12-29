@@ -4,6 +4,7 @@
 # which the web app bundles at build time.
 data/*
 !data/cb_2017_us_county_20m.geojson
+queries/
 
 # Python
 __pycache__/
